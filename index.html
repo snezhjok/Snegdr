@@ -110,12 +110,32 @@
     font-size: 13px; letter-spacing: 3px; font-weight: 800; color: rgba(15,50,90,.7);
     text-shadow: 0 1px 0 rgba(255,255,255,.6); }
   .locks { position: absolute; bottom: 18px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; z-index: 3; }
-  .lock { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
-    background: rgba(255,255,255,.35); border: 1.5px solid rgba(255,255,255,.85);
-    box-shadow: inset 0 0 12px rgba(255,255,255,.7), 0 2px 8px rgba(20,60,110,.25);
-    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); transition: background .3s; }
-  .lock.open { background: rgba(110,255,180,.55); animation: pop .5s ease; }
-  @keyframes pop { 40% { transform: scale(1.35) rotate(-12deg); } }
+  .lock { width: 40px; height: 50px; position: relative; filter: drop-shadow(0 3px 4px rgba(10,40,80,.45)); transition: filter .5s .9s; }
+  .lock svg { width: 100%; height: 100%; overflow: visible; }
+  .lock .shackle, .lock .key { transform-box: view-box; }
+  .lock .shackle { transform-origin: 27.5px 24px; }
+  .lock .key { transform-origin: 20px 32px; opacity: 0; }
+  .lock.open .key { animation: keyIn .95s ease-in-out forwards; }
+  .lock.open .shackle { animation: shackleUp .55s .78s cubic-bezier(.34,1.7,.64,1) forwards; }
+  .lock.open { filter: drop-shadow(0 3px 4px rgba(10,40,80,.45)) drop-shadow(0 0 7px rgba(130,255,190,.95)); }
+  .lock.open .glint { animation: glint .7s .85s ease-out forwards; }
+  .lock .glint { opacity: 0; transform-box: view-box; transform-origin: 20px 32px; }
+  @keyframes keyIn {
+    0%   { opacity: 0; transform: translate(16px,-18px) rotate(-35deg) scale(.8); }
+    30%  { opacity: 1; transform: translate(0,0) rotate(0) scale(1); }
+    48%  { opacity: 1; transform: translate(0,0) rotate(0) scale(1); }
+    72%  { opacity: 1; transform: rotate(90deg); }
+    100% { opacity: 0; transform: rotate(90deg) scale(.9); }
+  }
+  @keyframes shackleUp {
+    0%   { transform: translateY(0) rotate(0); }
+    100% { transform: translateY(-7px) rotate(-22deg); }
+  }
+  @keyframes glint {
+    0% { opacity: 0; transform: scale(.2) rotate(0); }
+    40% { opacity: 1; transform: scale(1.3) rotate(45deg); }
+    100% { opacity: 0; transform: scale(.4) rotate(90deg); }
+  }
   .door.shake { animation: shake .5s; }
   .shard { position: fixed; z-index: 50; pointer-events: none; background-repeat: no-repeat; will-change: transform; }
 
@@ -179,6 +199,25 @@
 <body>
 <div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
 <canvas id="snow"></canvas>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lkBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdeaa6"/><stop offset=".32" stop-color="#e3b552"/>
+      <stop offset=".7" stop-color="#b78524"/><stop offset="1" stop-color="#7b5512"/>
+    </linearGradient>
+    <linearGradient id="lkSheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".45"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="lkChrome" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5f676f"/><stop offset=".3" stop-color="#f4f7fa"/>
+      <stop offset=".55" stop-color="#959ea8"/><stop offset=".8" stop-color="#e8ecf0"/><stop offset="1" stop-color="#555c63"/>
+    </linearGradient>
+    <linearGradient id="lkKey" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2f5f8"/><stop offset=".5" stop-color="#a7b0ba"/><stop offset="1" stop-color="#6c747d"/>
+    </linearGradient>
+  </defs>
+</svg>
 <div class="wrap">
 
   <!-- Вступление -->
@@ -186,7 +225,7 @@
     <div class="flake-big">❄️</div>
     <h1>Йо! У Снега надвигается днюха 🎂</h1>
     <p class="sub">Но вход только для своих.<br>Ответь правильно на все вопросы, и тебе откроется пропуск с адресом.</p>
-    <input class="input glass" id="nick" placeholder="Твой ник" maxlength="40" autocomplete="off">
+    <input class="input glass" id="nick" placeholder="Как тебя зовут?" maxlength="40" autocomplete="off">
     <button class="btn btn-main" id="startBtn">Погнали</button>
   </div>
 
@@ -286,6 +325,20 @@ const H = {
   tick: () => { try { tg && tg.HapticFeedback.selectionChanged(); } catch (e) {} },
   seq: (types, gap) => types.forEach((t, i) => setTimeout(() => H.hit(t), i * gap))
 };
+let hapticBusy = 0;
+["note", "hit", "tick"].forEach(k => { const f = H[k]; H[k] = (t) => { hapticBusy = Date.now() + 600; f(t); }; });
+// лёгкая вибра на фоне, как будто падают снежинки
+(function snowHaptic() {
+  setTimeout(() => {
+    if (tg && !document.hidden && Date.now() > hapticBusy) {
+      try {
+        tg.HapticFeedback.impactOccurred("soft");
+        if (Math.random() < .35) setTimeout(() => { try { tg.HapticFeedback.impactOccurred("soft"); } catch (e) {} }, rnd(70, 160));
+      } catch (e) {}
+    }
+    snowHaptic();
+  }, rnd(700, 2200));
+})();
 
 /* ================= ЗВУК (синтез, без файлов) ================= */
 let ac = null, master = null, noiseBuf = null;
@@ -347,6 +400,13 @@ const S = {
       tone(st, rnd(.12, .45), "sine", f, f * .98, rnd(.05, .14));
       tone(st, rnd(.08, .25), "sine", f * 2.7, null, rnd(.02, .06));
     }
+  },
+  keyIn() { if (!ac) return; const t = ac.currentTime; noise(t, .09, "bandpass", 3500, 3, .25); tone(t + .05, .04, "square", 1900, 1500, .04); },
+  keyTurn() { if (!ac) return; const t = ac.currentTime; [0, .06, .13].forEach(d => { noise(t + d, .02, "bandpass", 4200, 5, .4, .001); tone(t + d, .03, "triangle", 2400, 1600, .05); }); },
+  unlock() {
+    if (!ac) return; const t = ac.currentTime;
+    noise(t, .05, "bandpass", 2200, 2, .6, .001); tone(t, .09, "triangle", 1400, 700, .12);
+    tone(t + .02, .5, "sine", 3100, 3080, .05); tone(t + .02, .35, "sine", 5200, 5180, .03);
   },
   whoosh() {
     if (!ac) return; const t = ac.currentTime;
@@ -652,18 +712,42 @@ function drawCrack(idx) {
   })();
 }
 
+/* ================= ЗАМОК ================= */
+const LOCK_SVG = `<svg viewBox="0 0 40 50">
+  <g class="shackle">
+    <path d="M12.5 25 V15.5 a7.5 7.5 0 0 1 15 0 V25" fill="none" stroke="#3d434a" stroke-width="5.6"/>
+    <path d="M12.5 25 V15.5 a7.5 7.5 0 0 1 15 0 V25" fill="none" stroke="url(#lkChrome)" stroke-width="4.4"/>
+    <path d="M11.6 22 V15.5 a8.4 8.4 0 0 1 6 -8" fill="none" stroke="rgba(255,255,255,.7)" stroke-width=".8"/>
+  </g>
+  <rect x="5" y="22" width="30" height="25" rx="5" fill="url(#lkBody)" stroke="#6a470d" stroke-width="1"/>
+  <rect x="5" y="22" width="30" height="25" rx="5" fill="url(#lkSheen)"/>
+  <rect x="7" y="23.3" width="26" height="4" rx="2" fill="rgba(255,255,255,.45)"/>
+  <path d="M6 44 Q20 48 34 44" fill="none" stroke="rgba(80,50,5,.35)" stroke-width="1.2"/>
+  <g fill="#8a6418"><circle cx="9" cy="27" r="1.1"/><circle cx="31" cy="27" r="1.1"/><circle cx="9" cy="43" r="1.1"/><circle cx="31" cy="43" r="1.1"/></g>
+  <g fill="rgba(255,245,210,.9)"><circle cx="8.7" cy="26.7" r=".4"/><circle cx="30.7" cy="26.7" r=".4"/><circle cx="8.7" cy="42.7" r=".4"/><circle cx="30.7" cy="42.7" r=".4"/></g>
+  <circle cx="20" cy="32.4" r="4.4" fill="#9c7420" stroke="rgba(255,240,190,.6)" stroke-width=".6"/>
+  <circle cx="20" cy="32" r="2.7" fill="#241703"/>
+  <path d="M18.6 33.2 H21.4 L22.3 39.2 H17.7 Z" fill="#241703"/>
+  <g class="key">
+    <circle cx="20" cy="21" r="5.2" fill="url(#lkKey)" stroke="#4f565e" stroke-width=".8"/>
+    <circle cx="20" cy="21" r="2" fill="#1d2a3a" opacity=".85"/>
+    <rect x="18.9" y="25.5" width="2.2" height="8.5" rx=".6" fill="url(#lkKey)" stroke="#4f565e" stroke-width=".5"/>
+  </g>
+  <path class="glint" d="M20 24 L21.3 30.7 L28 32 L21.3 33.3 L20 40 L18.7 33.3 L12 32 L18.7 30.7 Z" fill="#fff"/>
+</svg>`;
+
 /* ================= ЛОГИКА КВИЗА ================= */
 let step = 0, locked = false, nick = "", noTries = 0;
 const log = [];
 
-if (tgUser && tgUser.first_name) $("nick").placeholder = "Твой ник (например, " + tgUser.first_name + ")";
+if (tgUser && tgUser.first_name) $("nick").placeholder = "Как тебя зовут? (например, " + tgUser.first_name + ")";
 $("startBtn").onclick = () => {
   initAudio(); startOrientation();
   nick = $("nick").value.trim();
   if (!nick) { const n = $("nick"); n.classList.remove("err"); void n.offsetWidth; n.classList.add("err"); H.note("error"); S.wrong(); return; }
   H.hit("light"); S.tap();
   const lb = $("locks");
-  for (let i = 0; i < gradedTotal; i++) { const d = document.createElement("div"); d.className = "lock"; d.textContent = "🔒"; lb.appendChild(d); }
+  for (let i = 0; i < gradedTotal; i++) { const d = document.createElement("div"); d.className = "lock"; d.innerHTML = LOCK_SVG; lb.appendChild(d); }
   show("quiz"); setupIce(); render();
 };
 
@@ -752,7 +836,7 @@ function pick(i, el, misses) {
       ? { q: "Придёт?", text: s.options[i] + (noTries ? " (пытался нажать «Нет» " + noTries + " раз)" : "") }
       : { q: s.q, ok: s.options[i], misses: misses.slice() });
     unlockNext();
-    setTimeout(next, 900);
+    setTimeout(next, 1450);
   } else {
     if (!misses.includes(s.options[i])) misses.push(s.options[i]);
     el.classList.remove("wrong"); void el.offsetWidth; el.classList.add("wrong");
@@ -766,7 +850,12 @@ function pick(i, el, misses) {
 
 function unlockNext() {
   const locks = document.querySelectorAll(".lock");
-  if (locks[unlocked]) { locks[unlocked].classList.add("open"); locks[unlocked].textContent = "🔓"; }
+  if (locks[unlocked]) {
+    locks[unlocked].classList.add("open");
+    setTimeout(() => { H.hit("light"); S.keyIn(); }, 280);
+    setTimeout(() => { H.hit("rigid"); S.keyTurn(); }, 560);
+    setTimeout(() => { H.hit("medium"); S.unlock(); }, 800);
+  }
   drawCrack(unlocked);
   unlocked++;
 }
@@ -893,7 +982,7 @@ function sparkles() {
 function sendReport() {
   if (!CONFIG.reportUrl) return;
   let t = "🎟 Новый гость прошёл квиз!\n\n";
-  t += "Ник: " + nick + "\n";
+  t += "Имя: " + nick + "\n";
   t += "Аккаунт: " + (tgUser ? ((tgUser.username ? "@" + tgUser.username + " " : "") + "(" + [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") + ")") : "открыл не из Телеги") + "\n\n";
   log.forEach((l) => {
     if (l.text !== undefined) t += "💬 " + l.q + ": " + l.text + "\n";
