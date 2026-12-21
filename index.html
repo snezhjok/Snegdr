@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Днюха Снега</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 50% -10%, #1c3b63 0%, #0b1730 45%, #050a16 100%);
+    background-attachment: fixed;
+    color: #eaf4ff;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 18px 18px 40px;
+    overflow-x: hidden;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .wrap { width: 100%; max-width: 440px; position: relative; z-index: 2; }
+  .screen { display: none; animation: fade .4s ease; }
+  .screen.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(12px); } }
+
+  h1 { font-size: 27px; line-height: 1.2; text-align: center; margin-bottom: 14px; }
+  .sub { text-align: center; opacity: .8; font-size: 16px; line-height: 1.5; margin-bottom: 24px; }
+  .flake-big { font-size: 66px; text-align: center; margin: 26px 0 10px; animation: spin 9s linear infinite; filter: drop-shadow(0 0 18px #8fd3ff); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .input {
+    width: 100%; padding: 16px 18px; border-radius: 16px; font-size: 17px;
+    background: rgba(255,255,255,.07); color: #fff; outline: none;
+    border: 1.5px solid rgba(160,215,255,.25); margin-bottom: 12px;
+    transition: border-color .2s;
+  }
+  .input:focus { border-color: #8fd3ff; }
+  .input.err { border-color: #ff6b81; animation: shake .4s; }
+
+  .btn {
+    width: 100%; border: none; border-radius: 16px; padding: 17px 18px;
+    font-size: 17px; font-weight: 600; cursor: pointer; font-family: inherit;
+    transition: transform .1s, background .2s, opacity .2s, border-color .2s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-main { background: linear-gradient(135deg, #5fc8ff, #8a7dff); color: #fff; box-shadow: 0 8px 26px rgba(95,200,255,.3); }
+  .btn-sec { background: rgba(255,255,255,.09); color: #fff; margin-top: 10px; }
+
+  /* ---------- ледяная дверь ---------- */
+  .door {
+    position: relative; height: 150px; border-radius: 22px; margin-bottom: 22px; overflow: hidden;
+    background:
+      radial-gradient(circle at 30% 20%, rgba(255,255,255,.55), transparent 45%),
+      radial-gradient(circle at 80% 90%, rgba(120,200,255,.35), transparent 50%),
+      linear-gradient(160deg, #cfeaff 0%, #7fbde8 45%, #3f7fb8 100%);
+    border: 1.5px solid rgba(255,255,255,.55);
+    box-shadow: inset 0 0 30px rgba(255,255,255,.5), 0 10px 40px rgba(80,170,255,.25);
+    transition: filter .6s;
+  }
+  .door-title {
+    position: absolute; top: 16px; left: 0; right: 0; text-align: center;
+    font-size: 13px; letter-spacing: 3px; font-weight: 800; color: rgba(20,60,100,.75);
+  }
+  .cracks { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cracks path {
+    fill: none; stroke: rgba(255,255,255,.95); stroke-width: 1.6;
+    filter: drop-shadow(0 0 2px rgba(255,255,255,.9));
+    stroke-dasharray: 400; stroke-dashoffset: 400; transition: stroke-dashoffset .8s ease-out;
+  }
+  .cracks path.on { stroke-dashoffset: 0; }
+  .locks { position: absolute; bottom: 20px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
+  .lock {
+    width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
+    background: rgba(255,255,255,.4); border: 1.5px solid rgba(255,255,255,.8);
+    box-shadow: inset 0 0 10px rgba(255,255,255,.6);
+    transition: background .3s, transform .3s;
+  }
+  .lock.open { background: rgba(110,255,180,.55); animation: pop .5s ease; }
+  @keyframes pop { 40% { transform: scale(1.35) rotate(-12deg); } }
+  .door.shake { animation: shake .5s; }
+
+  .shard { position: fixed; z-index: 50; pointer-events: none;
+    background: linear-gradient(150deg, #e6f6ff, #7fbde8 60%, #3f7fb8);
+    border: 1px solid rgba(255,255,255,.7); }
+
+  .counter { font-size: 14px; opacity: .6; text-align: center; margin-bottom: 10px; }
+  .question { font-size: 22px; font-weight: 700; line-height: 1.3; margin-bottom: 20px; text-align: center; }
+  .options { display: flex; flex-direction: column; gap: 12px; position: relative; }
+  .opt { background: rgba(255,255,255,.07); color: #fff; text-align: left; border: 1.5px solid rgba(160,215,255,.2); font-weight: 500; }
+  .opt.correct { background: rgba(60,220,140,.25); border-color: #3cdc8c; }
+  .opt.wrong { background: rgba(255,70,100,.22); border-color: #ff4664; animation: shake .4s; }
+  .opt.runaway { position: fixed; width: auto; padding: 14px 26px; z-index: 30; transition: left .18s ease, top .18s ease; }
+  @keyframes shake { 20%,60% { transform: translateX(-7px); } 40%,80% { transform: translateX(7px); } }
+  .hint { min-height: 24px; text-align: center; margin-top: 16px; font-size: 15px; color: #a9dcff; }
+
+  /* ---------- металлический пропуск ---------- */
+  .stage { perspective: 1100px; margin: 10px auto 22px; width: 100%; max-width: 330px; }
+  .card {
+    --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%;
+    position: relative; width: 100%; aspect-ratio: 0.63; border-radius: 22px; overflow: hidden;
+    transform: rotateX(var(--rx)) rotateY(var(--ry));
+    transform-style: preserve-3d;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, rgba(0,0,0,.04) 1px 2px),
+      linear-gradient(135deg, #f4f6f8 0%, #b9c0c8 22%, #eef1f4 45%, #8f98a3 70%, #d9dde2 100%);
+    box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.5) inset, 0 0 40px rgba(143,211,255,.25);
+    color: #59616b;
+    opacity: 0;
+  }
+  .card.fly { animation: flyIn 1.6s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes flyIn {
+    0%   { opacity: 0; transform: translateZ(-1400px) rotateY(-900deg) rotateX(40deg) scale(.3); }
+    60%  { opacity: 1; }
+    80%  { transform: translateZ(60px) rotateY(10deg) rotateX(-4deg) scale(1.04); }
+    100% { opacity: 1; transform: rotateX(var(--rx)) rotateY(var(--ry)); }
+  }
+  .card.live { opacity: 1; animation: none; transition: transform .12s linear; }
+  /* бегущий блик */
+  .card::before {
+    content: ""; position: absolute; inset: -50%; z-index: 3; pointer-events: none;
+    background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.85) 49%, rgba(255,255,255,.2) 53%, transparent 60%);
+    animation: sweep 3.2s ease-in-out infinite;
+    mix-blend-mode: overlay;
+  }
+  @keyframes sweep { 0% { transform: translateX(-60%); } 60%,100% { transform: translateX(60%); } }
+  /* голографический перелив */
+  .card::after {
+    content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background:
+      radial-gradient(circle at var(--mx) var(--my), rgba(255,255,255,.55), transparent 40%),
+      linear-gradient(calc(var(--hue, 0) * 1deg + 120deg), rgba(255,0,150,.35), rgba(0,200,255,.35), rgba(120,255,120,.3), rgba(255,220,0,.35), rgba(160,80,255,.35));
+    mix-blend-mode: color-dodge; opacity: .45;
+  }
+  .card-in { position: absolute; inset: 0; padding: 26px 24px 22px; display: flex; flex-direction: column; z-index: 1; }
+  .engr { color: #646c76; text-shadow: 0 1px 0 rgba(255,255,255,.85), 0 -1px 0 rgba(0,0,0,.35); }
+  .c-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo { width: 64px; height: 64px; }
+  .logo text { font-weight: 900; }
+  .c-label { font-size: 11px; letter-spacing: 3px; font-weight: 800; text-align: right; line-height: 1.6; }
+  .c-title { margin-top: 18px; font-size: 26px; font-weight: 900; letter-spacing: 1px; line-height: 1.1; text-transform: uppercase; }
+  .c-guest { margin-top: 8px; font-size: 14px; font-weight: 700; letter-spacing: 1px; }
+  .c-rows { margin-top: auto; }
+  .c-row { padding: 9px 0; border-top: 1px solid rgba(0,0,0,.12); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset; }
+  .c-row .k { font-size: 10px; letter-spacing: 2.5px; font-weight: 800; opacity: .8; }
+  .c-row .v { font-size: 16px; font-weight: 800; margin-top: 2px; line-height: 1.3; }
+  .c-foot { display: flex; justify-content: space-between; margin-top: 12px; font-size: 10px; letter-spacing: 2px; font-weight: 800; }
+  .chip { position: absolute; left: 24px; top: 44%; width: 42px; height: 32px; border-radius: 7px;
+    background: linear-gradient(135deg, #f7e7a6, #c9a443 50%, #f3dc8a);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), inset 0 0 6px rgba(0,0,0,.2); }
+  .chip::before { content: ""; position: absolute; inset: 7px 10px; border: 1px solid rgba(0,0,0,.25); border-radius: 3px; }
+
+  .spark { position: fixed; z-index: 40; pointer-events: none; width: 4px; height: 4px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 8px 2px #bfe8ff; }
+  .tip { text-align: center; font-size: 13px; opacity: .55; margin-bottom: 18px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="wrap">
+
+  <!-- Вступление -->
+  <div class="screen active" id="start">
+    <div class="flake-big">❄️</div>
+    <h1>Йо! У Снега надвигается днюха 🎂</h1>
+    <p class="sub">Но вход только для своих.<br>Ответь правильно на все вопросы, и тебе откроется пропуск с адресом.</p>
+    <input class="input" id="nick" placeholder="Твой ник" maxlength="40" autocomplete="off">
+    <button class="btn btn-main" id="startBtn">Погнали</button>
+  </div>
+
+  <!-- Вопросы -->
+  <div class="screen" id="quiz">
+    <div class="door" id="door">
+      <div class="door-title">ВХОД ТОЛЬКО ДЛЯ СВОИХ</div>
+      <svg class="cracks" viewBox="0 0 400 150" preserveAspectRatio="none">
+        <path d="M200 0 L188 30 L206 52 L192 80"/>
+        <path d="M0 40 L50 55 L80 48 L120 70 L150 66"/>
+        <path d="M400 30 L350 50 L330 44 L290 72 L262 70"/>
+        <path d="M60 150 L90 110 L130 102 L160 80 L192 80"/>
+        <path d="M340 150 L310 116 L276 106 L250 86 L206 52"/>
+      </svg>
+      <div class="locks" id="locks"></div>
+    </div>
+    <div class="counter" id="counter"></div>
+    <div class="question" id="qText"></div>
+    <div class="options" id="opts"></div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+  <!-- Пропуск -->
+  <div class="screen" id="invite">
+    <h1 style="margin-top:6px">Доступ открыт 🔓</h1>
+    <div class="stage" id="stage">
+      <div class="card" id="card">
+        <div class="chip"></div>
+        <div class="card-in">
+          <div class="c-top">
+            <svg class="logo" viewBox="0 0 64 64">
+              <g class="engr" stroke="#646c76" stroke-width="2.4" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 1px 0 rgba(255,255,255,.85))">
+                <line x1="32" y1="4" x2="32" y2="60"/><line x1="8" y1="18" x2="56" y2="46"/><line x1="8" y1="46" x2="56" y2="18"/>
+                <path d="M26 9 L32 14 L38 9 M26 55 L32 50 L38 55"/>
+              </g>
+              <circle cx="32" cy="32" r="13" fill="#d5dae0" stroke="#646c76" stroke-width="2"/>
+              <text x="32" y="39" text-anchor="middle" font-size="19" fill="#646c76">Ж</text>
+            </svg>
+            <div class="c-label engr">ПРОПУСК<br>№ <span id="serial"></span></div>
+          </div>
+          <div class="c-title engr">День рождения<br>Снега · 25</div>
+          <div class="c-guest engr" id="cGuest"></div>
+          <div class="c-rows engr">
+            <div class="c-row"><div class="k">ДАТА</div><div class="v" id="cDate"></div></div>
+            <div class="c-row"><div class="k">ВРЕМЯ</div><div class="v" id="cTime"></div></div>
+            <div class="c-row"><div class="k">МЕСТО</div><div class="v" id="cPlace"></div></div>
+          </div>
+          <div class="c-foot engr"><span>ЖИЖА APPROVED</span><span>❄ 2026</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tip">Наклоняй телефон или води пальцем по пропуску ✨</div>
+    <button class="btn btn-main" id="mapBtn">🗺 Открыть на карте</button>
+    <button class="btn btn-sec" id="dmBtn">✋ Написать Снегу</button>
+  </div>
+
+</div>
+
+<script>
+/* =================== ВСЁ, ЧТО МОЖНО МЕНЯТЬ, ТУТ =================== */
+const CONFIG = {
+  date: "22 декабря, вторник",
+  time: "",            // например "19:00"; пусто = "Скоро сообщу"
+  place: "",           // название места
+  address: "",         // адрес
+  mapUrl: "",          // ссылка на точку в картах; пусто = кнопка скрыта
+  telegram: "snezhjok",
+  reportUrl: "",       // ссылка на Google Apps Script (см. инструкцию)
+
+  steps: [
+    { type: "choice", q: "Как к Никите обращались в школе?",
+      options: ["Мальчик с пальчик", "Никитосик красный носик", "Снежок", "Вяленый приятель"],
+      correct: 2, hint: "Мимо! Ты точно из своих? 🤨" },
+    { type: "choice", q: "Как обычно проводит своё время Никита?",
+      options: ["Колется героином", "Бухает до беспамятства", "Занимается гадостями в качалке", "Сидит дома и никуда не выходит"],
+      correct: 2, hint: "Это клевета 😤 Пробуй ещё" },
+    { type: "text", q: "Если бы Снег был предметом, то каким?", placeholder: "Пиши как есть 😏", key: "Предмет" },
+    { type: "choice", q: "Сколько лет стукнет Снегу?",
+      options: ["23 сантиметра между ног", "24 килограмма ярости", "25 лет одиночества в Жиже", "Клуб 26"],
+      correct: 2, hint: "Не, не столько 🙃" },
+    { type: "choice", q: "Сколько раз Снег крутил деда?",
+      options: ["Каждый день, он и есть дед", "Проиграл квартиру бабушки", "Депнул всю зарплату за Жижу", "Ни разу, он единственный трезвый в этом казино"],
+      correct: 3, hint: "Мимо. По себе судишь? 🎰" },
+    { type: "text", q: "Опиши Снега двумя словами", placeholder: "Ровно два слова", key: "Двумя словами", words: 2 },
+    { type: "runaway", q: "Ты придёшь на днюху к Снегу?",
+      options: ["Да", "Конечно", "Без базара", "Нет"], runaway: 3 }
+  ]
+};
+/* ================================================================== */
+
+const tg = window.Telegram ? window.Telegram.WebApp : null;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0b1730"); tg.setBackgroundColor("#0b1730"); } catch (e) {} }
+const haptic = (t) => { try { tg && tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+const impact = (t) => { try { tg && tg.HapticFeedback.impactOccurred(t || "medium"); } catch (e) {} };
+const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+
+const $ = (id) => document.getElementById(id);
+const gradedTotal = CONFIG.steps.filter(s => s.type !== "text").length;
+
+let step = 0, unlocked = 0, locked = false, nick = "";
+const log = [];          // что человек отвечал
+let noTries = 0;
+
+/* ---------- снег на фоне ---------- */
+const sc = $("snow"), sx = sc.getContext("2d");
+let flakes = [];
+function resize() { sc.width = innerWidth; sc.height = innerHeight; }
+resize(); addEventListener("resize", resize);
+function snowTarget() { return 35 + Math.round(unlocked / gradedTotal * 110); }
+function addFlake(top) {
+  flakes.push({ x: Math.random() * sc.width, y: top ? -10 : Math.random() * sc.height,
+    r: 1 + Math.random() * 2.6, vy: .5 + Math.random() * 1.3, vx: -.4 + Math.random() * .8, a: .4 + Math.random() * .6 });
+}
+for (let i = 0; i < snowTarget(); i++) addFlake(false);
+(function snowLoop() {
+  sx.clearRect(0, 0, sc.width, sc.height);
+  const speed = 1 + unlocked / gradedTotal * 1.2;
+  while (flakes.length < snowTarget()) addFlake(true);
+  flakes.forEach(f => {
+    f.y += f.vy * speed; f.x += f.vx + Math.sin(f.y / 40) * .3;
+    if (f.y > sc.height + 10) { f.y = -10; f.x = Math.random() * sc.width; }
+    sx.beginPath(); sx.arc(f.x, f.y, f.r, 0, 7); sx.fillStyle = "rgba(255,255,255," + f.a + ")"; sx.fill();
+  });
+  requestAnimationFrame(snowLoop);
+})();
+
+/* ---------- старт ---------- */
+if (tgUser && tgUser.first_name) $("nick").placeholder = "Твой ник (например, " + tgUser.first_name + ")";
+$("startBtn").onclick = () => {
+  nick = $("nick").value.trim();
+  if (!nick) { $("nick").classList.remove("err"); void $("nick").offsetWidth; $("nick").classList.add("err"); haptic("error"); return; }
+  const lb = $("locks");
+  for (let i = 0; i < gradedTotal; i++) { const d = document.createElement("div"); d.className = "lock"; d.textContent = "🔒"; lb.appendChild(d); }
+  show("quiz"); render();
+};
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  $(id).classList.add("active"); scrollTo(0, 0);
+}
+
+/* ---------- вопросы ---------- */
+function render() {
+  const s = CONFIG.steps[step];
+  $("counter").textContent = "Вопрос " + (step + 1) + " из " + CONFIG.steps.length;
+  $("qText").textContent = s.q;
+  $("hint").textContent = "";
+  const box = $("opts"); box.innerHTML = "";
+  document.querySelectorAll(".runaway").forEach(e => e.remove());
+  locked = false;
+
+  if (s.type === "text") {
+    const inp = document.createElement("input");
+    inp.className = "input"; inp.placeholder = s.placeholder || ""; inp.maxLength = 120;
+    const b = document.createElement("button");
+    b.className = "btn btn-main"; b.textContent = "Дальше";
+    const go = () => {
+      const v = inp.value.trim().replace(/\s+/g, " ");
+      const n = v ? v.split(" ").length : 0;
+      if (!v || (s.words && n !== s.words)) {
+        inp.classList.remove("err"); void inp.offsetWidth; inp.classList.add("err"); haptic("error");
+        $("hint").textContent = !v ? "Пусто не катит 🙂" : "Ровно " + s.words + " слова, братан";
+        return;
+      }
+      log.push({ q: s.key || s.q, text: v });
+      impact("light"); next();
+    };
+    b.onclick = go;
+    inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    box.append(inp, b);
+    return;
+  }
+
+  const misses = [];
+  s.options.forEach((text, i) => {
+    const b = document.createElement("button");
+    b.className = "btn opt"; b.textContent = text;
+    if (s.type === "runaway" && i === s.runaway) {
+      const flee = (e) => { e.preventDefault(); e.stopPropagation(); runAway(b); };
+      b.addEventListener("pointerdown", flee);
+      b.addEventListener("mouseenter", flee);
+      b.addEventListener("click", flee);
+    } else {
+      b.onclick = () => pick(i, b, misses);
+    }
+    box.appendChild(b);
+  });
+}
+
+function runAway(b) {
+  noTries++;
+  impact("heavy");
+  if (!b.classList.contains("runaway")) { b.classList.add("runaway"); document.body.appendChild(b); }
+  const w = b.offsetWidth || 100, h = b.offsetHeight || 50;
+  const x = 12 + Math.random() * (innerWidth - w - 24);
+  const y = 70 + Math.random() * (innerHeight - h - 140);
+  b.style.left = x + "px"; b.style.top = y + "px";
+  const lines = ["Не-а 😏", "Куда пальцем тычешь?", "Это не вариант", "Даже не думай", "Сдавайся 😂", "Жми «Да»"];
+  $("hint").textContent = lines[(noTries - 1) % lines.length];
+  if (noTries > 4) b.textContent = "Нет 🥲";
+}
+
+function pick(i, el, misses) {
+  if (locked) return;
+  const s = CONFIG.steps[step];
+  const ok = s.type === "runaway" ? true : i === s.correct;
+  if (ok) {
+    locked = true;
+    el.classList.add("correct");
+    haptic("success");
+    $("hint").textContent = "Красава! ✅";
+    log.push(s.type === "runaway"
+      ? { q: "Придёт?", text: s.options[i] + (noTries ? " (пытался нажать «Нет» " + noTries + " раз)" : "") }
+      : { q: s.q, ok: s.options[i], misses: misses.slice() });
+    unlockNext();
+    setTimeout(next, 850);
+  } else {
+    if (!misses.includes(s.options[i])) misses.push(s.options[i]);
+    el.classList.remove("wrong"); void el.offsetWidth; el.classList.add("wrong");
+    $("door").classList.remove("shake"); void $("door").offsetWidth; $("door").classList.add("shake");
+    haptic("error");
+    $("hint").textContent = s.hint || "Мимо, пробуй ещё";
+  }
+}
+
+function unlockNext() {
+  const locks = document.querySelectorAll(".lock");
+  if (locks[unlocked]) { locks[unlocked].classList.add("open"); locks[unlocked].textContent = "🔓"; }
+  const cracks = document.querySelectorAll(".cracks path");
+  if (cracks[unlocked]) cracks[unlocked].classList.add("on");
+  unlocked++;
+  $("door").style.filter = "brightness(" + (1 + unlocked * 0.07) + ") saturate(" + (1 - unlocked * 0.08) + ")";
+}
+
+function next() {
+  step++;
+  if (step < CONFIG.steps.length) render();
+  else shatter();
+}
+
+/* ---------- лёд разлетается ---------- */
+function shatter() {
+  document.querySelectorAll(".runaway").forEach(e => e.remove());
+  const r = $("door").getBoundingClientRect();
+  $("door").style.visibility = "hidden";
+  impact("heavy"); haptic("success");
+  const cols = 6, rows = 3, cw = r.width / cols, ch = r.height / rows;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const d = document.createElement("div");
+    d.className = "shard";
+    d.style.left = (r.left + x * cw) + "px"; d.style.top = (r.top + y * ch) + "px";
+    d.style.width = cw + "px"; d.style.height = ch + "px";
+    const p = () => Math.round(Math.random() * 100) + "%";
+    d.style.clipPath = "polygon(" + p() + " 0, 100% " + p() + ", " + p() + " 100%, 0 " + p() + ")";
+    document.body.appendChild(d);
+    const dx = (x - cols / 2 + Math.random()) * 140, dy = 200 + Math.random() * 500;
+    d.animate([
+      { transform: "translate(0,0) rotate(0)", opacity: 1 },
+      { transform: "translate(" + dx + "px," + (dy - 260) + "px) rotate(" + (Math.random() * 720 - 360) + "deg)", opacity: .9, offset: .4 },
+      { transform: "translate(" + dx * 1.4 + "px," + dy + "px) rotate(" + (Math.random() * 1080 - 540) + "deg)", opacity: 0 }
+    ], { duration: 1100 + Math.random() * 500, easing: "cubic-bezier(.2,.6,.4,1)", fill: "forwards" })
+     .onfinish = () => d.remove();
+  }
+  setTimeout(openInvite, 650);
+}
+
+/* ---------- пропуск ---------- */
+function openInvite() {
+  $("serial").textContent = String(Math.floor(Math.random() * 900) + 100);
+  $("cGuest").textContent = "ГОСТЬ: " + nick.toUpperCase();
+  $("cDate").textContent = CONFIG.date;
+  $("cTime").textContent = CONFIG.time || "Скоро сообщу";
+  $("cPlace").textContent = CONFIG.place ? CONFIG.place + (CONFIG.address ? ", " + CONFIG.address : "") : "Секрет. Пришлю лично";
+  if (!CONFIG.mapUrl) $("mapBtn").classList.add("hidden");
+  show("invite");
+  const card = $("card");
+  card.classList.add("fly");
+  setTimeout(() => { card.classList.remove("fly"); card.classList.add("live"); startTilt(); sparkles(); }, 1650);
+  sendReport();
+}
+
+function openLink(url) {
+  if (tg && url.startsWith("https://t.me/")) tg.openTelegramLink(url);
+  else if (tg) tg.openLink(url);
+  else open(url, "_blank");
+}
+$("mapBtn").onclick = () => CONFIG.mapUrl && openLink(CONFIG.mapUrl);
+$("dmBtn").onclick = () => openLink("https://t.me/" + CONFIG.telegram + "?text=" + encodeURIComponent("Снег, я в деле, буду на днюхе! ❄️"));
+
+/* наклон: гироскоп + палец + лёгкое покачивание */
+function startTilt() {
+  const card = $("card");
+  let tx = 0, ty = 0, cx = 0, cy = 0, lastInput = 0;
+  const set = (x, y) => { tx = Math.max(-1, Math.min(1, x)); ty = Math.max(-1, Math.min(1, y)); lastInput = Date.now(); };
+
+  const onMove = (e) => {
+    const r = card.getBoundingClientRect();
+    set(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
+  };
+  card.addEventListener("pointermove", onMove);
+  card.addEventListener("touchmove", (e) => { e.preventDefault(); onMove(e.touches[0]); }, { passive: false });
+
+  let base = null;
+  const fromAngles = (beta, gamma) => {
+    if (base === null) base = beta;
+    set(gamma / 30, (beta - base) / 30);
+  };
+  try {
+    if (tg && tg.DeviceOrientation && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0")) {
+      tg.DeviceOrientation.start({ refresh_rate: 40 });
+      tg.onEvent("deviceOrientationChanged", () => {
+        const o = tg.DeviceOrientation;
+        fromAngles(o.beta * 57.3, o.gamma * 57.3);
+      });
+    }
+  } catch (e) {}
+  addEventListener("deviceorientation", (e) => { if (e.beta != null) fromAngles(e.beta, e.gamma); });
+
+  (function loop() {
+    let x = tx, y = ty;
+    if (Date.now() - lastInput > 1800) {
+      const t = Date.now() / 1000;
+      x = Math.sin(t * .9) * .45; y = Math.cos(t * .7) * .25;
+    }
+    cx += (x - cx) * .12; cy += (y - cy) * .12;
+    card.style.setProperty("--ry", (cx * 18) + "deg");
+    card.style.setProperty("--rx", (-cy * 18) + "deg");
+    card.style.setProperty("--mx", (50 + cx * 50) + "%");
+    card.style.setProperty("--my", (50 + cy * 50) + "%");
+    card.style.setProperty("--hue", (cx * 90 + cy * 60).toFixed(1));
+    requestAnimationFrame(loop);
+  })();
+}
+
+function sparkles() {
+  setInterval(() => {
+    const r = $("card").getBoundingClientRect();
+    const s = document.createElement("div");
+    s.className = "spark";
+    s.style.left = (r.left + Math.random() * r.width) + "px";
+    s.style.top = (r.top + Math.random() * r.height) + "px";
+    document.body.appendChild(s);
+    s.animate([{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1.8)", opacity: 1 }, { transform: "scale(0)", opacity: 0 }],
+      { duration: 900, easing: "ease-out" }).onfinish = () => s.remove();
+  }, 220);
+}
+
+/* ---------- отчёт тебе в личку ---------- */
+function sendReport() {
+  if (!CONFIG.reportUrl) return;
+  let t = "🎟 Новый гость прошёл квиз!\n\n";
+  t += "Ник: " + nick + "\n";
+  t += "Аккаунт: " + (tgUser ? ((tgUser.username ? "@" + tgUser.username + " " : "") + "(" + [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") + ")") : "открыл не из Телеги") + "\n\n";
+  log.forEach((l, i) => {
+    if (l.text !== undefined) t += "💬 " + l.q + ": " + l.text + "\n";
+    else t += (l.misses.length ? "❌→✅ " : "✅ ") + l.q + "\n" + (l.misses.length ? "   сначала тыкал: " + l.misses.join(", ") + "\n" : "");
+  });
+  try {
+    fetch(CONFIG.reportUrl, { method: "POST", mode: "no-cors", keepalive: true,
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ text: t }) });
+  } catch (e) {}
+}
+</script>
+</body>
+</html>
