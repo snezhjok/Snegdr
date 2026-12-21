@@ -306,7 +306,7 @@ const CONFIG = {
       correct: 3, hint: "Мимо. По себе судишь? 🎰" },
     { type: "text", q: "Опиши Снега двумя словами", placeholder: "Ровно два слова", key: "Двумя словами", words: 2 },
     { type: "runaway", q: "Ты придёшь на днюху к Снегу?",
-      options: ["Да", "Конечно", "Без базара", "Нет"], runaway: 3 }
+      options: ["Да", "Нет"], runaway: 1 }
   ]
 };
 /* ================================================================== */
@@ -794,7 +794,7 @@ function render() {
     b.className = "btn glass opt";
     const sp = document.createElement("span"); sp.textContent = text; b.appendChild(sp);
     if (s.type === "runaway" && i === s.runaway) {
-      const flee = (e) => { e.preventDefault(); e.stopPropagation(); runAway(b); };
+      const flee = (e) => { e.preventDefault(); e.stopPropagation(); runAway(b, e.clientX, e.clientY); };
       b.addEventListener("pointerdown", flee);
       b.addEventListener("mouseenter", flee);
       b.addEventListener("click", flee);
@@ -805,17 +805,35 @@ function render() {
   });
 }
 
-function runAway(b) {
+function runAway(b, fx, fy) {
   noTries++;
   H.hit("heavy"); S.wrong();
   if (!b.classList.contains("runaway")) {
     const idx = Array.from($("opts").children).indexOf(b);
     if (idx >= 0) knockSnow(idx, b);
+    const r0 = b.getBoundingClientRect();
     b.classList.add("runaway"); document.body.appendChild(b);
+    b.style.transition = "none"; b.style.left = r0.left + "px"; b.style.top = r0.top + "px";
+    void b.offsetWidth; b.style.transition = "";
   }
   const w = b.offsetWidth || 100, h = b.offsetHeight || 50;
-  b.style.left = (12 + Math.random() * (innerWidth - w - 24)) + "px";
-  b.style.top = (70 + Math.random() * (innerHeight - h - 140)) + "px";
+  const cur = b.getBoundingClientRect();
+  if (fx == null) { fx = cur.left + w / 2; fy = cur.top + h / 2; }
+  // запретные зоны: кнопка «Да» (с запасом) и место под пальцем
+  const blocks = Array.from(document.querySelectorAll("#opts .opt")).map(e => {
+    const r = e.getBoundingClientRect(); return { l: r.left - 24, t: r.top - 24, r: r.right + 24, b: r.bottom + 24 };
+  });
+  let best = null;
+  for (let k = 0; k < 60; k++) {
+    const x = 12 + Math.random() * (innerWidth - w - 24);
+    const y = 70 + Math.random() * (innerHeight - h - 140);
+    const hit = blocks.some(z => x < z.r && x + w > z.l && y < z.b && y + h > z.t);
+    const far = Math.hypot(x + w / 2 - fx, y + h / 2 - fy) > 140;
+    if (!hit && far) { best = [x, y]; break; }
+    if (!hit && !best) best = [x, y];
+  }
+  if (!best) best = [12, 70];
+  b.style.left = best[0] + "px"; b.style.top = best[1] + "px";
   const lines = ["Не-а 😏", "Куда пальцем тычешь?", "Это не вариант", "Даже не думай", "Сдавайся 😂", "Жми «Да»"];
   $("hint").textContent = lines[(noTries - 1) % lines.length];
   if (noTries > 4) b.firstChild.textContent = "Нет 🥲";
