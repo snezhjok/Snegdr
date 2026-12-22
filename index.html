@@ -997,8 +997,23 @@ function sparkles() {
 }
 
 /* ================= ОТЧЁТ ТЕБЕ В ЛИЧКУ ================= */
-function sendReport() {
-  if (!CONFIG.reportUrl) return;
+// токен бота лежит в отдельном файле bot.js (его можно поправить прямо на GitHub)
+(function loadBot() {
+  const sc = document.createElement("script");
+  sc.src = "bot.js?t=" + Date.now();
+  document.head.appendChild(sc);
+})();
+
+async function findChatId(token) {
+  if (window.BOT_CHAT_ID) return window.BOT_CHAT_ID;
+  const r = await fetch("https://api.telegram.org/bot" + token + "/getUpdates");
+  const j = await r.json();
+  const me = CONFIG.telegram.toLowerCase();
+  const ups = (j.result || []).filter(u => u.message && u.message.from && (u.message.from.username || "").toLowerCase() === me);
+  return ups.length ? ups[ups.length - 1].message.chat.id : null;
+}
+
+async function sendReport() {
   let t = "🎟 Новый гость прошёл квиз!\n\n";
   t += "Имя: " + nick + "\n";
   t += "Аккаунт: " + (tgUser ? ((tgUser.username ? "@" + tgUser.username + " " : "") + "(" + [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") + ")") : "открыл не из Телеги") + "\n\n";
@@ -1006,10 +1021,25 @@ function sendReport() {
     if (l.text !== undefined) t += "💬 " + l.q + ": " + l.text + "\n";
     else t += (l.misses.length ? "❌→✅ " : "✅ ") + l.q + "\n" + (l.misses.length ? "   сначала тыкал: " + l.misses.join(", ") + "\n" : "");
   });
-  try {
-    fetch(CONFIG.reportUrl, { method: "POST", mode: "no-cors", keepalive: true,
-      headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ text: t }) });
-  } catch (e) {}
+  const token = (window.BOT_TOKEN || "").trim();
+  if (token && token.indexOf(":") > 0) {
+    try {
+      const chat = await findChatId(token);
+      if (chat) {
+        await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+          method: "POST", mode: "no-cors", keepalive: true,
+          body: new URLSearchParams({ chat_id: String(chat), text: t.slice(0, 3900) })
+        });
+        return;
+      }
+    } catch (e) {}
+  }
+  if (CONFIG.reportUrl) {
+    try {
+      fetch(CONFIG.reportUrl, { method: "POST", mode: "no-cors", keepalive: true,
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ text: t }) });
+    } catch (e) {}
+  }
 }
 </script>
 </body>
