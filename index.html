@@ -275,6 +275,7 @@
     <div class="tip">Наклоняй телефон или води пальцем по пропуску ✨</div>
     <button class="btn btn-main" id="mapBtn">🗺 Открыть на карте</button>
     <button class="btn glass btn-sec" id="dmBtn">✋ Написать Снегу</button>
+    <div id="dbg" style="margin-top:14px;font-size:12px;opacity:.7;text-align:center;white-space:pre-wrap"></div>
   </div>
 
 </div>
@@ -288,6 +289,7 @@ const CONFIG = {
   address: "Liepājas iela 56, Rīga",
   mapUrl: "https://www.google.com/maps/search/?api=1&query=House+of+Light%2C+Liep%C4%81jas+iela+56%2C+R%C4%ABga",
   telegram: "snezhjok",
+  ownerId: null,        // твой Telegram ID (цифры), если впишем — бот шлёт сразу сюда
   reportUrl: "",       // ссылка на Google Apps Script (см. инструкцию)
 
   steps: [
@@ -1013,6 +1015,10 @@ async function findChatId(token) {
   return ups.length ? ups[ups.length - 1].message.chat.id : null;
 }
 
+function dbg(m) {
+  // видно только самому Снегу, когда он проходит квиз
+  if (tgUser && (tgUser.username || "").toLowerCase() === CONFIG.telegram.toLowerCase()) $("dbg").textContent += m + "\n";
+}
 async function sendReport() {
   let t = "🎟 Новый гость прошёл квиз!\n\n";
   t += "Имя: " + nick + "\n";
@@ -1022,17 +1028,21 @@ async function sendReport() {
     else t += (l.misses.length ? "❌→✅ " : "✅ ") + l.q + "\n" + (l.misses.length ? "   сначала тыкал: " + l.misses.join(", ") + "\n" : "");
   });
   const token = (window.BOT_TOKEN || "").trim();
+  dbg("отладка: токен " + (token && token.indexOf(":") > 0 ? "есть" : "НЕ найден"));
   if (token && token.indexOf(":") > 0) {
-    try {
-      const chat = await findChatId(token);
-      if (chat) {
+    let chat = CONFIG.ownerId || null;
+    if (!chat) { try { chat = await findChatId(token); } catch (e) { dbg("поиск чата: ошибка " + e.message); } }
+    dbg("чат: " + (chat || "НЕ найден, напиши боту /start"));
+    if (chat) {
+      try {
         await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
           method: "POST", mode: "no-cors", keepalive: true,
           body: new URLSearchParams({ chat_id: String(chat), text: t.slice(0, 3900) })
         });
-        return;
-      }
-    } catch (e) {}
+        dbg("отчёт отправлен");
+      } catch (e) { dbg("отправка: ошибка " + e.message); }
+      return;
+    }
   }
   if (CONFIG.reportUrl) {
     try {
