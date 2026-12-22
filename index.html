@@ -961,8 +961,12 @@ $("dmBtn").onclick = () => {
   H.hit("light");
   const url = "https://t.me/" + CONFIG.telegram;
   try {
-    if (tg && tg.openTelegramLink) tg.openTelegramLink(url);
-    else location.href = url;
+    if (tg && tg.openTelegramLink) {
+      tg.openTelegramLink(url);
+      // если друг открыл приложение прямо из чата со Снегом, Телега никуда не переходит,
+      // поэтому закрываем приложение, и под ним остаётся этот чат
+      setTimeout(() => { try { tg.close(); } catch (e) {} }, 350);
+    } else location.href = url;
   } catch (e) { location.href = url; }
 };
 // самому Снегу кнопка «написать себе» не нужна
