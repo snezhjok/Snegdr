@@ -1,1 +1,1 @@
-window.BOT_TOKEN = "ВСТАВЬ_ТОКЕН";
+window.BOT_TOKEN = "9085430785:AAEhEeiSfGSREz3WohBZeggh589Ql0SNwmE";
