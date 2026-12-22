@@ -957,7 +957,16 @@ function openLink(url) {
   else open(url, "_blank");
 }
 $("mapBtn").onclick = () => CONFIG.mapUrl && openLink(CONFIG.mapUrl);
-$("dmBtn").onclick = () => openLink("https://t.me/" + CONFIG.telegram + "?text=" + encodeURIComponent("Снег, я в деле, буду на днюхе! ❄️"));
+$("dmBtn").onclick = () => {
+  H.hit("light");
+  const url = "https://t.me/" + CONFIG.telegram;
+  try {
+    if (tg && tg.openTelegramLink) tg.openTelegramLink(url);
+    else location.href = url;
+  } catch (e) { location.href = url; }
+};
+// самому Снегу кнопка «написать себе» не нужна
+if (tgUser && (tgUser.username || "").toLowerCase() === CONFIG.telegram.toLowerCase()) $("dmBtn").classList.add("hidden");
 
 function startTilt() {
   const card = $("card");
